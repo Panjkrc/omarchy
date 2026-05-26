@@ -1,16 +1,16 @@
 ### Architecture Design Document: Omarchy Android (aarch64) Fork
 
-This document provides the technical specification for building and maintaining a native ARM fork of Omarchy for Android.
+This document provides the technical specification for building and maintaining a native ARM fork of Omarchy for Android, optimized for performance and hardware acceleration.
 
 ---
 
 ### 1. SYSTEM ARCHITECTURE & COMPONENT MAP
 
 **Android Hardware-to-UI Data Flow:**
-1.  **Kernel Layer:** Android Linux Kernel (rooted) provides access to DRM/KMS.
-2.  **Display Bridge:** Hyprland interacts with display hardware natively or via Termux-X11.
-3.  **Compositor:** Hyprland (aarch64) serves as the core Wayland compositor.
-4.  **UI Layers:** `Waybar`, `Mako`, and `SwayOSD` are initialized as clients.
+1.  **Kernel Layer:** Android Linux Kernel (rooted) provides access to DRM/KMS via `/dev/dri`.
+2.  **Display Bridge:** Hyprland interacts with display hardware natively through the `/dev/dri` bind-mount for GPU acceleration.
+3.  **Compositor:** Hyprland (aarch64) serves as the core Wayland compositor, rendering to the Termux-X11 backend.
+4.  **UI Layers:** `Waybar`, `Mako`, and `SwayOSD` are initialized as layer-shell clients.
 
 **Required Package Categorization (aarch64):**
 | Category | Packages |
@@ -26,10 +26,10 @@ This document provides the technical specification for building and maintaining 
 
 The standalone installer handles:
 - **Package Sync:** Installs official aarch64 dependencies via `pacman`.
-- **AUR Support:** Warns if running as root, as AUR packages (Walker, SwayOSD) require a non-privileged user.
-- **Engine Deployment:** Moves Omarchy's core engine and **validation tests** to the local system.
+- **AUR Support:** Detects `root` and warns that AUR packages (Walker, SwayOSD) require a non-privileged user for building.
+- **Engine Deployment:** Moves Omarchy's core engine and validation tests to the local system.
 - **Bloat Stripping:** Completely removes the x86 `install/` logic.
-- **Override Stamping:** Applies configurations from the `overrides/` folder.
+- **Override Stamping:** Applies custom configurations from the `overrides/` folder.
 
 ---
 
@@ -39,15 +39,16 @@ The standalone installer handles:
 omarchy-android-fork/
 ├── .git/
 ├── LICENSE                 # MIT License + Non-Commercial Clause
-├── ANDROID_FORK_DESIGN.md  # Corrected Design Document
-├── install-android.sh      # Updated script (Non-root AUR check, No uwsm)
-├── sync-upstream.sh        # Updated script (git restore)
+├── ANDROID_FORK_DESIGN.md  # [Current Document]
+├── INSTALL.md              # [Verified Tutorial]
+├── install-android.sh      # Native aarch64 installer
+├── sync-upstream.sh        # Automated maintenance tool (git restore)
 ├── test/                   # [UPSTREAM] Required for sync validation
 ├── bin/                    # [UPSTREAM] Omarchy core scripts
 ├── config/                 # [UPSTREAM] Default UI configs
 ├── default/                # [UPSTREAM] Theming templates
 ├── themes/                 # [UPSTREAM] Official themes
-└── overrides/              # [CUSTOM] Your personal soul
+└── overrides/              # [CUSTOM] Your personal overrides
 ```
 
 ---
@@ -61,8 +62,11 @@ Pull features from Omarchy without overwriting your Android engine:
 git remote add upstream https://github.com/basecamp/omarchy.git
 git fetch upstream
 git merge upstream/main --no-commit
-git restore --source=HEAD -- install-android.sh sync-upstream.sh overrides/
+git restore --source=HEAD -- install-android.sh sync-upstream.sh overrides/ LICENSE
 git commit -m "Sync upstream features"
 ```
 
-The `sync-upstream.sh` script automates this process using modern `git restore` commands and validates the engine state using `test/omarchy-cli-test.sh`.
+**Architectural Safeguards:**
+- **IPC Connectivity:** Ensured via bind-mounting host Termux `$PREFIX/tmp` to chroot `/tmp`.
+- **GPU Acceleration:** Enabled by bind-mounting `/dev/dri` to the chroot.
+- **Security Compliance:** Hyprland requires `XDG_RUNTIME_DIR` to be owned by the current user with `0700` permissions. This is handled by creating `~/.xdg_run` inside the chroot.
